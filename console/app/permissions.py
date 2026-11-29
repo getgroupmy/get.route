@@ -16,6 +16,7 @@ PERMISSIONS = {
     "tests.run": "Run Try it",
     "audit.view": "Check the audit trail",
     "admins.manage": "Create console users and set their roles",
+    "system.update": "Check for and install updates of the console",
 }
 
 _ALL = set(PERMISSIONS)

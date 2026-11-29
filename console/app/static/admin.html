@@ -48,6 +48,11 @@
   .spark { display:flex; gap:2px; align-items:flex-end; height:60px; }
   .spark div { flex:1; background:var(--brand); border-radius:2px 2px 0 0; min-height:2px; opacity:.85; }
   .spark div.f { background:var(--bad); }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin-top:4px; }
+  .stat.okt b { color:var(--ok, #15803d); } .stat.badt b { color:var(--bad, #c2410c); }
+  .changes { margin:8px 0 0; padding-left:18px; display:flex; flex-direction:column; gap:4px; }
+  .entry { border-top:1px solid var(--line); padding:10px 0; } .entry.bad p b { color:var(--bad); }
+  pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; background:var(--bg); padding:8px 10px; border-radius:8px; margin:6px 0; }
   .note { background:var(--bg); border-radius:8px; padding:10px 12px; margin-top:10px; }
   .wrap { overflow-wrap:anywhere; }
 </style>
@@ -64,6 +69,7 @@
     <button data-tab="settings">Settings</button>
     <button data-tab="admins">Admins</button>
     <button data-tab="audit">Audit</button>
+    <button data-tab="changelog">Changelog</button>
   </nav>
   <span id="who"></span>
   <button class="btn hide" id="logout" type="button">Sign out</button>
@@ -155,6 +161,22 @@
       </div>
       <div id="tOut" class="note hide"></div>
     </div>
+    <div class="card"><h2>Stress test</h2>
+      <p class="mute">Many routes at once, from the trip above, to see how the servers hold up. Every call is a real Waze call from the office's address, so keep tests short: a big test can make Waze slow down or refuse the address for a while. Only one test runs at a time.</p>
+      <div class="grid">
+        <div><label for="sCalls">Calls</label><input id="sCalls" type="number" min="1" max="100" value="20"></div>
+        <div><label for="sPar">At a time</label><input id="sPar" type="number" min="1" max="10" value="5"></div>
+        <div><label for="sWhere">Send them to</label><select id="sWhere"><option value="">The service (servers in order, failover)</option></select></div>
+        <div><label for="sVary">Trips</label><select id="sVary"><option value="1">Different trips (each a fresh Waze lookup)</option><option value="0">The same trip (mostly the servers' 5-minute memory)</option></select></div>
+      </div>
+      <div class="bar" style="margin-top:12px"><button class="btn primary" id="sGo" type="button">Start the test</button><button class="btn hide" id="sStop" type="button">Stop</button><span class="mute" id="sState"></span></div>
+      <p class="mute" id="sNote" style="margin-top:8px">"Different trips" moves each call's start and end by up to about 500 m, so the servers can't answer from memory. Through the service, a server that fails during the test rests for real traffic too; sent to one server, nothing rests.</p>
+      <div id="sOut" class="hide">
+        <div class="stats" id="sStats" style="margin-top:12px"></div>
+        <div class="grid2" id="sSplit"></div>
+        <div class="scroll" style="margin-top:12px"><table><thead><tr><th>#</th><th>Result</th><th>Server</th><th>Took</th><th>Problem</th></tr></thead><tbody id="sRows2"></tbody></table></div>
+      </div>
+    </div>
   </section>
 
   <section id="tab-settings" class="tab hide">
@@ -180,6 +202,21 @@
       </div>
       <p class="mute" id="aMsg"></p>
       <div class="scroll"><table><thead><tr><th>User</th><th>Role</th><th>Last sign-in</th><th></th></tr></thead><tbody id="aRows"></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="tab-changelog" class="tab hide">
+    <div class="card" data-perm="system.update"><h2>Update the console</h2>
+      <p class="mute">Brings in the latest version of the console, installs what changed, checks the new version starts (and goes back if it doesn't), then restarts. It takes about 10 to 60 seconds; while it restarts, apps use their other Waze server.</p>
+      <p id="sysVersion"></p>
+      <div class="bar"><button class="btn" id="sysCheck" type="button">Check for updates</button><button class="btn primary hide" id="sysGo" type="button">Update and restart</button><span class="mute" id="sysNote"></span></div>
+      <div id="sysCmd" class="note hide"><b>This console runs in Docker on the NAS.</b> Update it there, over SSH (the data and settings are kept):<pre id="sysCmdText"></pre><button class="btn" id="sysCopy" type="button">Copy the command</button></div>
+      <ul id="sysWaiting" class="changes"></ul>
+    </div>
+    <div class="card"><h2>Changelog</h2>
+      <p class="mute">Every version this console has run, newest first: updates from this page, from the terminal and NAS rebuilds are all recorded.</p>
+      <p id="clCurrent" class="mute"></p>
+      <div id="clEntries"></div>
     </div>
   </section>
 
@@ -229,7 +266,7 @@ function show(authed) {
   $("firstrun").classList.toggle("hide", authed || !me || me.has_users);
   if (!authed) { document.querySelectorAll(".tab").forEach(t => t.classList.add("hide")); return; }
   document.querySelectorAll("[data-perm]").forEach(e => e.classList.toggle("hide", !can(e.dataset.perm)));
-  const allowed = { overview: "overview.view", log: "overview.view", clients: "clients.view", servers: "backends.view", try: "tests.run", settings: "backends.view", admins: "admins.manage", audit: "audit.view" };
+  const allowed = { overview: "overview.view", log: "overview.view", clients: "clients.view", servers: "backends.view", try: "tests.run", settings: "backends.view", admins: "admins.manage", audit: "audit.view", changelog: "overview.view" };
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("hide", !can(allowed[b.dataset.tab])));
   const first = [...document.querySelectorAll("nav button")].find(b => !b.classList.contains("hide"));
   if (first) open(first.dataset.tab);
@@ -239,7 +276,7 @@ function open(tab) {
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("hide", t.id !== "tab-" + tab));
   lastAuto[tab] = Date.now();
-  ({ overview: loadOverview, log: loadLog, clients: loadClients, servers: loadServers, settings: loadSettings, admins: loadAdmins, audit: loadAudit }[tab] || (() => {}))();
+  ({ changelog: loadChanges, try: loadTry, overview: loadOverview, log: loadLog, clients: loadClients, servers: loadServers, settings: loadSettings, admins: loadAdmins, audit: loadAudit }[tab] || (() => {}))();
 }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => open(b.dataset.tab));
 
@@ -383,6 +420,93 @@ $("useToken").onclick = () => { $("tokenForm").classList.remove("hide"); $("pwFo
 $("tokenBtn").onclick = async () => { token = $("token").value.trim(); sessionStorage.setItem("wzToken", token); $("token").value = ""; await refreshMe(); if (!me.signed_in) { $("loginErr").textContent = "That token is not right."; $("pwForm").classList.remove("hide"); $("tokenForm").classList.add("hide"); } };
 $("token").addEventListener("keydown", e => e.key === "Enter" && $("tokenBtn").click());
 $("logout").onclick = async () => { token = ""; sessionStorage.removeItem("wzToken"); await fetch("/admin/session/logout", { method: "POST" }); refreshMe(); };
+// ---- stress test (Try it) ----
+let stressId = null, stressTimer = null;
+async function loadTry() {
+  try {
+    const list = await api("/backends");
+    $("sWhere").replaceChildren(h("option", { value: "" }, "The service (servers in order, failover)"), ...list.map(b => h("option", { value: b.id }, "Only " + b.name)));
+  } catch (e) { /* no backends.view: the service only */ }
+  try { const r = await api("/stress"); if (r.running) { stressId = r.running.id; showStress(r.running); pollStress(); } } catch (e) {}
+}
+function showStress(x) {
+  $("sOut").classList.remove("hide");
+  $("sGo").disabled = x.running; $("sStop").classList.toggle("hide", !x.running);
+  $("sState").textContent = x.running ? `Running: ${x.done} of ${x.calls} done${x.stopped ? ", stopping…" : ""}` : (x.stopped ? `Stopped after ${x.done} of ${x.calls}` : `Finished: ${x.calls} calls in ${x.seconds} s`);
+  const tile = (v, label, cls) => h("div", { class: "stat" + (cls ? " " + cls : "") }, h("b", {}, v), label);
+  $("sStats").replaceChildren(
+    tile(`${x.done}/${x.calls}`, "done"), tile(x.answered, "answered", x.answered === x.done && x.done ? "okt" : ""),
+    tile(x.no_route, "no route (Waze)"), tile(x.failed, "failed", x.failed ? "badt" : ""),
+    tile(ms(x.ms.median), "median time"), tile(ms(x.ms.p90), "9 in 10 within"), tile(ms(x.ms.max), "slowest"),
+    tile(x.per_minute, "calls a minute"), tile(x.seconds + " s", "so far"));
+  $("sSplit").replaceChildren(
+    h("div", {}, h("b", {}, "By server"), ...x.by_server.map(r => h("div", { class: "mute" }, `${r.server}: ${r.calls}`))),
+    h("div", {}, h("b", {}, "Problems"), ...(x.errors.length ? x.errors.map(r => h("div", { class: "mute wrap" }, `${r.calls} × ${r.error}`)) : [h("div", { class: "mute" }, "none")])));
+  $("sRows2").replaceChildren(...x.results.slice().reverse().map(c => h("tr", {}, h("td", {}, c.n),
+    h("td", {}, h("span", { class: "pill " + (c.status === 200 ? "ok" : c.status === 400 || c.status === 404 ? "warn" : "bad") }, c.status ?? "–")),
+    h("td", {}, c.server || "–"), h("td", {}, ms(c.ms)), h("td", { class: "wrap mute" }, c.error || ""))));
+}
+function pollStress() {
+  clearTimeout(stressTimer);
+  stressTimer = setTimeout(async () => {
+    if (!stressId) return;
+    try { const x = await api(`/stress/${stressId}`); showStress(x); if (x.running) pollStress(); else stressId = null; }
+    catch (e) { $("sState").textContent = e.message; }
+  }, 1000);
+}
+$("sGo").onclick = async () => {
+  const body = { from: $("tFrom").value.trim(), to: $("tTo").value.trim(), calls: +$("sCalls").value, parallel: +$("sPar").value, vary: $("sVary").value === "1", server_id: $("sWhere").value || null };
+  try { const x = await api("/stress", { method: "POST", body: JSON.stringify(body) }); stressId = x.id; showStress(x); pollStress();
+    if (body.vary && !x.vary) flash("The trip isn't two lat,lng points, so every call uses the same trip.");
+  } catch (e) { flash(e.message); }
+};
+$("sStop").onclick = async () => { if (stressId) { try { showStress(await api(`/stress/${stressId}/stop`, { method: "POST" })); } catch (e) { flash(e.message); } } };
+// ---- changelog and update (as on GET.ekyc and GET.ocr) ----
+const stamp = t => t ? new Date(t).toLocaleString() : "";
+const versionLine = v => v.commit ? `Running ${v.commit} (${v.branch || "main"}, ${v.where}) · ${v.subject || ""} · ${stamp(v.date)}` : `Version unknown (${v.where || "not a git checkout"}).`;
+function changeItems(changes) {
+  return (changes || []).map(c => h("li", {}, h("b", {}, c.subject), " ", h("span", { class: "mute" }, `${c.commit} · ${stamp(c.date)}`),
+    c.details ? h("details", {}, h("summary", { class: "mute" }, "details"), h("pre", {}, c.details)) : ""));
+}
+async function loadChanges() {
+  const d = await api("/changelog");
+  $("clCurrent").textContent = versionLine(d.current || {});
+  $("sysVersion").textContent = versionLine(d.current || {});
+  $("clEntries").replaceChildren(...(d.entries.length ? d.entries.map(e => h("div", { class: "entry " + (e.status === "failed" ? "bad" : "") },
+    h("p", {}, h("b", {}, e.status === "failed" ? "Update failed" : e.from ? `${e.from} → ${e.to}` : `Version ${e.to}`), " ",
+      h("span", { class: "mute" }, `${stamp(e.at)} · ${e.how}${e.by ? " by " + e.by : ""}`)),
+    e.error ? h("pre", {}, e.error) : "",
+    e.steps && e.steps.length ? h("p", { class: "mute" }, e.steps.join(" · ")) : "",
+    e.changes && e.changes.length ? h("ul", { class: "changes" }, ...changeItems(e.changes))
+      : h("p", { class: "mute" }, e.status === "failed" ? "Nothing changed: the previous version kept running." : "No change details."))) : [h("p", { class: "mute" }, "Nothing recorded yet.")]));
+}
+$("sysCheck").onclick = async () => {
+  $("sysNote").textContent = "Checking…"; $("sysGo").classList.add("hide"); $("sysCmd").classList.add("hide"); $("sysWaiting").replaceChildren();
+  try {
+    const x = await api("/system");
+    $("sysVersion").textContent = versionLine(x);
+    $("sysWaiting").replaceChildren(...changeItems(x.waiting));
+    $("sysNote").textContent = x.updatable ? `${x.waiting.length} change(s) waiting.` : (x.reason || "Up to date.");
+    $("sysGo").classList.toggle("hide", !x.updatable);
+    if (!x.can_update && x.update_command) { $("sysCmdText").textContent = x.update_command; $("sysCmd").classList.remove("hide"); }
+  } catch (e) { $("sysNote").textContent = "Couldn't check: " + e.message; }
+};
+$("sysCopy").onclick = async () => { try { await navigator.clipboard.writeText($("sysCmdText").textContent); flash("Copied."); } catch (e) { flash("Select the command and copy it."); } };
+$("sysGo").onclick = async () => {
+  if (!confirmIn("Update and restart the console now?")) return;
+  $("sysGo").disabled = true; $("sysNote").textContent = "Updating… (installing and checking the new version)";
+  try {
+    const r = await api("/system/update", { method: "POST" });
+    $("sysNote").textContent = `Updated ${r.from} → ${r.to}. Restarting…`;
+    await new Promise(res => setTimeout(res, 3000));
+    for (let i = 0; i < 60; i++) {
+      try { if ((await fetch("/health", { cache: "no-store" })).ok) { location.reload(); return; } } catch (e) { /* still restarting */ }
+      await new Promise(res => setTimeout(res, 2000));
+    }
+    $("sysNote").textContent = "The console hasn't come back after 2 minutes: check console/deploy/mac/logs/console.log on the Mac.";
+  } catch (e) { $("sysNote").textContent = "Update failed, nothing changed: " + e.message; loadChanges().catch(() => {}); }
+  finally { $("sysGo").disabled = false; }
+};
 // The open tab keeps itself up to date: Servers and Request log every 15 s,
 // Overview every 30 s. It waits while a Test runs, while you type in a box, and
 // while the browser tab is in the background (and catches up when it is back).
