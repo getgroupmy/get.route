@@ -176,7 +176,11 @@ Waze server or the later fare steps answer.
 - A fare in GET.ride shows in the Mac console's **Request log**
   (`waze.getcdn.link/admin`), answered by the Mac pool.
 - Logs: `~/get.route/console/deploy/mac/logs/console.log`.
-- Update: `cd ~/get.route && git pull && console/.venv/bin/pip install -q -r console/requirements.txt`,
+- Update: in the console, **Changelog › Check for updates**, then **Update and restart**
+  (owner and admins). It brings in the latest `main`, installs what changed, checks the new
+  version starts (and goes back if it doesn't), and restarts the console. Changes to the
+  Waze servers that come in with it take effect when they restart. From the terminal instead:
+  `cd ~/get.route && git pull && console/.venv/bin/pip install -q -r console/requirements.txt`,
   then `launchctl kickstart -k gui/$(id -u)/com.getride.getroute-console`.
 - Back up `~/get.route/console/deploy/mac/data/` with `.env` next to it
   (Time Machine covers both); without `WZ_SECRET_KEY` the servers' keys in

@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from .. import crypto, health, proxy
+from .. import crypto, health, proxy, stress, system
 from ..auth import hash_password, need, new_api_key
 from ..db import (EDITABLE, AdminUser, ApiClient, AuditLog, Backend, RequestLog, audit, get_db, get_setting, iso,
                   set_setting, utcnow, verify_audit_chain)
@@ -318,6 +318,85 @@ def try_it(body: Try, ctx: Ctx = Depends(need("tests.run")), db: Session = Depen
     return {"status": r.status, "server": names.get(r.backend_id or "", None), "attempts": r.attempts,
             "latency_ms": int((time.monotonic() - started) * 1000), "summary": _route_summary(r.status, r.content),
             "error": r.error}
+
+
+class StressIn(BaseModel):
+    origin: str = Field(min_length=3, max_length=200, alias="from")
+    to: str = Field(min_length=3, max_length=200)
+    calls: int = Field(ge=1, le=stress.MAX_CALLS)
+    parallel: int = Field(ge=1, le=stress.MAX_PARALLEL)
+    vary: bool = True
+    server_id: str | None = None
+
+
+@router.post("/stress", status_code=202)
+def stress_start(body: StressIn, ctx: Ctx = Depends(need("tests.run")), db: Session = Depends(get_db)):
+    """Start a stress test in the background; follow it with GET /stress/{id}."""
+    try:
+        job = stress.start(body.origin, body.to, body.calls, body.parallel, body.vary, body.server_id, ctx.actor)
+    except ValueError as e:
+        raise HTTPException(409 if "already" in str(e) else 404, str(e)) from None
+    audit(db, ctx.actor, "stress.start", job.id,
+          f"{job.calls} calls, {job.parallel} at a time, {job.server_name}, "
+          + ("different trips" if job.vary else "same trip"))
+    return stress.summary(job)
+
+
+@router.get("/stress/{job_id}")
+def stress_get(job_id: str, ctx: Ctx = Depends(need("tests.run"))):
+    job = stress.get(job_id) or _404("stress test")
+    return stress.summary(job)
+
+
+@router.get("/stress")
+def stress_current(ctx: Ctx = Depends(need("tests.run"))):
+    """The running test, if any, and the limits."""
+    job = stress.running()
+    return {"running": stress.summary(job) if job else None,
+            "max_calls": stress.MAX_CALLS, "max_parallel": stress.MAX_PARALLEL}
+
+
+@router.post("/stress/{job_id}/stop")
+def stress_stop(job_id: str, ctx: Ctx = Depends(need("tests.run"))):
+    if not stress.stop(job_id):
+        _404("stress test")
+    return stress.summary(stress.get(job_id))
+
+
+# ---- version, update, change log (as on GET.ekyc and GET.ocr) ----------------------------------
+
+@router.get("/system")
+def system_status(ctx: Ctx = Depends(need("system.update"))):
+    """The running version and the console changes waiting."""
+    try:
+        return system.check()
+    except Exception as exc:  # noqa: BLE001 - e.g. no network to fetch
+        return {**system.version(), "updatable": False, "reason": str(exc)[:300], "waiting": []}
+
+
+@router.post("/system/update")
+def system_update(ctx: Ctx = Depends(need("system.update")), db: Session = Depends(get_db)):
+    """Bring in the latest version, check it starts (and go back if it doesn't), then restart."""
+    try:
+        out = system.update()
+    except system.UpdateError as exc:
+        system.record({"status": "failed", "how": "console", "by": ctx.actor, "from": system.version().get("commit"),
+                       "to": None, "error": str(exc)[:1000], "changes": []})
+        audit(db, ctx.actor, "system.update_failed", None, str(exc)[:200])
+        db.commit()
+        raise HTTPException(409, str(exc)[:1000]) from None
+    system.record({"status": "updated", "how": "console", "by": ctx.actor, "from": out["from"], "to": out["to"],
+                   "changes": out["applied"], "steps": out["steps"]})
+    audit(db, ctx.actor, "system.updated", None, f"{out['from']} -> {out['to']}")
+    db.commit()
+    system.restart_soon()
+    return {**out, "restarting": True}
+
+
+@router.get("/changelog")
+def change_log(ctx: Ctx = Depends(need("overview.view"))):
+    """Every version this console has run, newest first."""
+    return {"current": system.version(), "entries": system.changelog()}
 
 
 # ---- settings -----------------------------------------------------------------------------------

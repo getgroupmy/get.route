@@ -59,10 +59,11 @@ to offer to other companies.
 | Request log | The newest 200 calls, or only the failures |
 | Apps | Create an app's key, change its limit, replace or revoke its key |
 | Servers | Add the Mac mini and the NAS pool with their keys, set the order (**Ask earlier**), time and rest, turn them on and off, end a rest, and **Test** one (its health and one route) |
-| Try it | One route through the service, exactly as an app's call goes |
+| Try it | One route through the service, exactly as an app's call goes; and a **stress test**: up to 100 calls, up to 10 at a time, through the service or straight to one server, with the answered and failed counts, median, 9-in-10 and slowest times, calls a minute, and every call |
 | Settings | The most time for one call, a new app's limit, how long the log is kept |
 | Admins | Console users and their roles (owner, admin, developer, viewer) |
 | Audit | Every change, by whom; **Check it hasn't been changed** verifies the hash chain |
+| Changelog | Every version the console has run, and **Check for updates**. On the Mac, **Update and restart** (owner and admins; as on GET.ekyc and GET.ocr). On the NAS, the rebuild command |
 
 Sign in with a username and password (scrypt-hashed, 5 wrong tries lock the
 name for 15 minutes), or with the admin token. The first time, sign in with
@@ -128,7 +129,7 @@ at 256 MB).
 - From anywhere: `https://waze2.getcdn.link/health` answers
   `{"status": "ok", "servers": 2, "servers_online": 2}`.
 - On the NAS: `sudo docker logs get-route-console 2>&1 | tail -20`.
-- Update to the latest `main` (`.env` and `data/` are kept):
+- Update to the latest `main` (`.env` and `data/` are kept). The **Changelog** tab says when there's something new and shows this command:
 
   ```bash
   cd /volume1/docker/get-route-console && sudo docker compose build --no-cache && sudo docker compose up -d
@@ -186,4 +187,17 @@ the server test and the health check.
 | `app/auth.py`, `app/permissions.py` | Keys, passwords, sessions, roles |
 | `app/db.py`, `app/crypto.py`, `app/config.py` | Database, encryption, settings |
 | `app/static/admin.html` | The console |
+| `app/stress.py` | The stress test behind Try it |
+| `app/system.py` | Version, update and the change log |
 | `deploy/mac/` | The same console on the Mac mini: start script, launchd file, set-up |
+
+## Stress test
+
+**Try it › Stress test** runs many route calls at once from the trip above it. Every call is a
+real Waze call from the office's address, so it is capped at 100 calls, 10 at a time, and
+only one test runs at a time. "Different trips" moves each call's start and end by up to
+about 500 m, because the Waze servers keep an answered route for 5 minutes and a repeated
+trip would only measure that memory. Through the service, calls go exactly as an app's do,
+so a server that fails during the test rests for real traffic too; sent to one server,
+nothing rests. Starting and finishing a test are recorded in the audit trail; the calls
+are not in the request log.
