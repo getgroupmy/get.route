@@ -17,6 +17,7 @@ PY="$APP/.venv/bin/python"
 [ -x "$PY" ] || { echo "No $PY: create the venv first (see README.md)"; exit 1; }
 mkdir -p "$HERE/logs"
 export HOST=127.0.0.1
+export GETMAP_SPOOL_DIR="${GETMAP_SPOOL_DIR:-$HERE/getmap-spool}"
 
 keep_running() {   # name, then the command
   local name="$1"; shift
