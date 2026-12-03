@@ -2,3 +2,7 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+
+# Captures waiting for get.map (the folder itself is kept for the NAS mount)
+GET.route/deploy/nas/getmap-spool/*
+!GET.route/deploy/nas/getmap-spool/.gitkeep

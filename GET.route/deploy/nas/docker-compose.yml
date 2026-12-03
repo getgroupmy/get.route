@@ -46,6 +46,14 @@ services:
       # Keep Chrome open in the first container between fares (0 = off).
       POOL_KEEP_WARM: ${POOL_KEEP_WARM:-1}
       POOL_KEEP_WARM_SECONDS: ${POOL_KEEP_WARM_SECONDS:-240}
+      # get.map, the map database on the Mac mini: every answer is sent there.
+      # While it can't be reached, answers wait in ./getmap-spool on the NAS.
+      GETMAP_URL: ${GETMAP_URL:-}
+      GETMAP_KEY: ${GETMAP_KEY:-}
+      GETMAP_SPOOL_DIR: /getmap-spool
+      GETMAP_SPOOL_MB: ${GETMAP_SPOOL_MB:-1024}
+    volumes:
+      - ./getmap-spool:/getmap-spool
     expose:
       - "8000"
     depends_on:
