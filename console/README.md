@@ -127,7 +127,7 @@ at 256 MB).
 ## Check and update
 
 - From anywhere: `https://waze2.getcdn.link/health` answers
-  `{"status": "ok", "servers": 2, "servers_online": 2}`.
+  `{"status": "ok", "service": "get.route", "role": "console", "servers": 2, "servers_online": 2}`.
 - On the NAS: `sudo docker logs get-route-console 2>&1 | tail -20`.
 - Update to the latest `main` (`.env` and `data/` are kept). The **Changelog** tab says when there's something new and shows this command:
 

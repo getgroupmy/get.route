@@ -79,3 +79,19 @@ def test_keep_warm_the_first_container_or_the_next_when_it_rests():
     p.failed(0, "HTTP 502", now=0.0)
     assert p.keep_warm_targets(1, now=10.0) == [1]       # container 1 rests: keep 2 warm
     assert p.keep_warm_targets(1, now=61.0) == [0]       # back after its rest
+
+
+def test_the_pool_health_names_the_service_without_a_key(monkeypatch):
+    """An installer or a port scan can tell GET.route's pool apart from anything else on /health."""
+    import importlib
+    import json
+
+    import bottle
+    monkeypatch.setenv("ROUTE_API_KEY", "secret")
+    monkeypatch.setenv("POOL_SERVERS", "http://a:8000,http://b:8000")
+    import pool_server
+    importlib.reload(pool_server)
+    bottle.request.bind({"REQUEST_METHOD": "GET", "PATH_INFO": "/health"})  # no X-Route-Key
+    body = json.loads(pool_server.health())
+    assert body["service"] == "get.route" and body["role"] == "pool" and body["pool"] == 2
+    assert "containers" not in body and "waze" not in body  # the rest still needs the key

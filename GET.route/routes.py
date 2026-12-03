@@ -113,7 +113,11 @@ def health():
     says how the latest Waze calls went, which GET.ride's health check uses
     to tell the admins when Waze starts refusing this server. It spends no
     Waze call."""
-    out = {"status": "ok", "endpoints": [p for p, _, _ in ENDPOINTS]}
+    # "service" and "role" are open, so an installer or a port scan can tell this
+    # server apart from anything else answering /health (the pool says "pool",
+    # the console "console").
+    out = {"status": "ok", "service": "get.route", "role": "worker",
+           "endpoints": [p for p, _, _ in ENDPOINTS]}
     expected = config.route_api_key()
     given = request.get_header("X-Route-Key") or ""
     if not expected or hmac.compare_digest(given.encode(), expected.encode()):

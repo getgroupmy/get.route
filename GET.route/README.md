@@ -54,7 +54,7 @@ Every path also answers under `/waze` (e.g. `/waze/routes/search`). With
 | `GET /places/search` | Places and addresses with coordinates and a place id | `query`, `near`, `language`, `limit` (max 20) |
 | `GET /places/details` | Address, phone, opening hours, services and photos | `place` (Waze venue id, Google place id or link), `language` |
 | `GET /geocode/reverse` | Street, city and time zone for a point | `location` |
-| `GET /health` | `{"status": "ok"}`; with the key also `waze` (last call ok / failed) and `chrome` (open / closed) | none |
+| `GET /health` | `{"status": "ok", "service": "get.route", "role": "worker"}` (the pool dispatcher says `"role": "pool"`, the console `"console"`), so an installer can tell it apart; with the key also `waze` (last call ok / failed) and `chrome` (open / closed) | none |
 | `POST /warm` | Opens Chrome ahead of traffic, without spending a Waze call | none |
 
 A bad or unknown parameter is a `400` that names it; no route between two
