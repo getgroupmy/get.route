@@ -76,7 +76,7 @@ mkdir -p ~/get.route/console/deploy/mac/logs && sed "s|/Users/YOU/get.route|$HOM
 sleep 5; curl -s http://127.0.0.1:8200/health; echo
 ```
 
-It answers `{"status":"degraded","servers":0,"servers_online":0}` until it
+It answers `{"status":"degraded","service":"get.route","role":"console","servers":0,"servers_online":0}` until it
 has servers (step 6).
 
 ## 4. The NAS pool on the office network
@@ -95,7 +95,7 @@ Check from the Mac:
 curl -s -m 5 http://192.168.0.13:8100/health; echo
 ```
 
-`{"status": "ok", "pool": 16}`.
+`{"status": "ok", "service": "get.route", "role": "pool", "pool": 16}`.
 
 ## 5. The Mac's Cloudflare Tunnel
 

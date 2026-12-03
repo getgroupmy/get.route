@@ -135,7 +135,7 @@ def _forward(path_qs):
 @app.get("/")
 @app.get("/health")
 def health():
-    out = {"status": "ok", "pool": len(POOL.urls)}
+    out = {"status": "ok", "service": "get.route", "role": "pool", "pool": len(POOL.urls)}
     if _key_ok():
         with _status_lock:
             st = dict(_status)
