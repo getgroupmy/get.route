@@ -17,6 +17,9 @@ the next one warmed at the 10th).
     POOL_KEEP_WARM_SECONDS how often they are asked (240; under the
                      containers' 600 idle seconds, so Chrome never closes)
     PORT             port to listen on (8000)
+    GETMAP_URL, GETMAP_KEY, GETMAP_SPOOL_DIR
+                     send every answer to get.map (the map database on the Mac
+                     mini); see getmap_capture.py. Off without GETMAP_URL.
     HOST             address to listen on (0.0.0.0; 127.0.0.1 = this machine only)
 
 A query a container could not serve (no answer, 5xx, refused key) is tried
@@ -37,6 +40,7 @@ import urllib.request
 import bottle
 from cheroot import wsgi
 
+import getmap_capture
 from pool import Pool
 
 KEEP_WARM_MIN, KEEP_WARM_MAX = 30, 540   # under the containers' BROWSER_IDLE (600 s)
@@ -60,6 +64,9 @@ _status_lock = threading.Lock()
 _status = {"last_ok_at": None, "last_error_at": None, "last_error": None}
 
 app = bottle.Bottle()
+# Every answer the pool hands back is also sent to get.map, once, whichever
+# container served it (in the background; never slows or changes the answer).
+getmap_capture.install_bottle(source="get_route", app=app)
 
 
 def _iso(ts):
@@ -142,6 +149,7 @@ def health():
         out["waze"] = {"last_ok_at": _iso(st["last_ok_at"]), "last_error_at": _iso(st["last_error_at"]),
                        "last_error": st["last_error"]}
         out["containers"] = POOL.status()
+        out["getmap"] = getmap_capture.status()
     return _json(out)
 
 
