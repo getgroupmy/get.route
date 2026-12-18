@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     total_timeout_ms: int = 8000  # the most one request may take, every server tried included
     default_rate_per_minute: int = 300  # a new API client's limit
     log_retention_days: int = 30  # the request log is kept this long
+    details_days: int = 3  # what was asked and answered (trip points included) is kept this long; 0 = not kept
     health_every_seconds: int = 60  # how often each server's /health is checked
 
     public_url: str = ""  # e.g. https://waze.getcdn.link, shown in the console

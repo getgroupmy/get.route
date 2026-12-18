@@ -93,6 +93,23 @@ class RequestLog(Base):
     error: Mapped[str | None] = mapped_column(String(300))
 
 
+class RequestDetail(Base):
+    """What one call asked and what it was answered, for the request log's detail view.
+    Kept apart from RequestLog (which holds no places) and only for `details_days`:
+    the parameters include riders' trip points. Never the app's key (a header,
+    not kept). The answer is gzip-compressed and cut at MAX_DETAIL_BYTES."""
+    __tablename__ = "request_detail"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)  # = RequestLog.id
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    query: Mapped[str] = mapped_column(String(4000))
+    reply_gz: Mapped[bytes] = mapped_column(LargeBinary)
+    reply_bytes: Mapped[int] = mapped_column(Integer)
+    content_type: Mapped[str] = mapped_column(String(100), default="application/json")
+
+
+MAX_DETAIL_BYTES = 512 * 1024
+
+
 class AdminUser(Base):
     """A person who signs in to the console (password hashed with scrypt)."""
     __tablename__ = "admin_users"
@@ -173,6 +190,7 @@ EDITABLE = {
     "total_timeout_ms": (1000, 30000),
     "default_rate_per_minute": (1, 100000),
     "log_retention_days": (1, 365),
+    "details_days": (0, 30),
 }
 
 

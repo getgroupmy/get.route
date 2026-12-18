@@ -15,7 +15,7 @@ from sqlalchemy import delete, select
 
 from . import proxy
 from .config import get_settings
-from .db import Backend, RequestLog, get_setting, session_scope, utcnow
+from .db import Backend, RequestDetail, RequestLog, get_setting, session_scope, utcnow
 
 log = logging.getLogger("console.health")
 HEALTH_TIMEOUT = 15
@@ -79,6 +79,8 @@ def housekeeping() -> None:
     with session_scope() as db:
         days = get_setting(db, "log_retention_days")
         db.execute(delete(RequestLog).where(RequestLog.at < utcnow() - timedelta(days=days)))
+        keep = get_setting(db, "details_days")  # trip points: kept only this long (0 = none)
+        db.execute(delete(RequestDetail).where(RequestDetail.at < utcnow() - timedelta(days=keep)))
 
 
 _stop = threading.Event()

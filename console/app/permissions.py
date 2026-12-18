@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 PERMISSIONS = {
     "overview.view": "See the overview and the request log",
+    "logs.details": "Open a call in the request log: what was asked (trip points included) and answered",
     "clients.view": "See API clients",
     "clients.manage": "Create, revoke and delete API clients, change their limits",
     "backends.view": "See the Waze servers and their health",
