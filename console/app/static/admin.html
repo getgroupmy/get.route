@@ -53,6 +53,9 @@
   .changes { margin:8px 0 0; padding-left:18px; display:flex; flex-direction:column; gap:4px; }
   .entry { border-top:1px solid var(--line); padding:10px 0; } .entry.bad p b { color:var(--bad); }
   pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; background:var(--bg); padding:8px 10px; border-radius:8px; margin:6px 0; }
+  .detail { border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:12px; background:var(--bg); }
+  .detail h4 { margin:10px 0 6px; } .detail table td { padding:4px 8px 4px 0; vertical-align:top; }
+  pre.answer { max-height:420px; overflow:auto; }
   .note { background:var(--bg); border-radius:8px; padding:10px 12px; margin-top:10px; }
   .wrap { overflow-wrap:anywhere; }
 </style>
@@ -111,8 +114,9 @@
         <label style="display:flex;gap:6px;align-items:center;margin:0 0 0 auto"><input id="logFailed" type="checkbox" style="width:auto"> Only failures</label>
         <button class="btn" id="logRefresh" type="button">Refresh</button>
       </div>
-      <p class="mute">The newest 200 calls. No places, coordinates or keys are kept: which app, which endpoint, which server answered and how long it took.</p>
-      <div class="scroll"><table><thead><tr><th>Time</th><th>App</th><th>Endpoint</th><th>Result</th><th>Server</th><th>Took</th><th>Problem</th></tr></thead><tbody id="logRows"></tbody></table></div>
+      <p class="mute">The newest 200 calls: which app, which endpoint, which server answered and how long it took. <span data-perm="logs.details">Press <b>View</b> on a call to see what it asked (its trip points included) and what it was answered; that is kept only for the days set in Settings, and each look is recorded in the audit trail.</span> Apps' keys are never kept.</p>
+      <div id="logDetail" class="detail hide"></div>
+      <div class="scroll"><table><thead><tr><th>Time</th><th>App</th><th>Endpoint</th><th>Result</th><th>Server</th><th>Took</th><th>Problem</th><th></th></tr></thead><tbody id="logRows"></tbody></table></div>
     </div>
   </section>
 
@@ -185,6 +189,7 @@
         <div><label for="stTotal">Most time for one call, every server included (ms)</label><input id="stTotal" type="number"></div>
         <div><label for="stRate">A new app's calls a minute</label><input id="stRate" type="number"></div>
         <div><label for="stDays">Keep the request log (days)</label><input id="stDays" type="number"></div>
+        <div><label for="stDetail">Keep what calls asked and answered (days, 0 = not kept)</label><input id="stDetail" type="number" min="0" max="30"></div>
         <div data-perm="settings.manage"><button class="btn primary" id="stSave" type="button">Save</button></div>
       </div>
       <p class="mute" id="stMsg"></p>
@@ -307,7 +312,36 @@ async function loadLog() {
     h("td", {}, when(r.at)), h("td", {}, r.app || ""), h("td", {}, r.endpoint),
     h("td", {}, h("span", { class: "pill " + (r.ok ? "ok" : r.status === 400 || r.status === 404 ? "warn" : "bad") }, r.status)),
     h("td", {}, r.server || "–", r.attempts > 1 ? h("span", { class: "mute" }, ` (${r.attempts} tried)`) : ""),
-    h("td", {}, ms(r.latency_ms)), h("td", { class: "wrap mute" }, r.error || ""))) : [h("tr", {}, h("td", { colspan: 7, class: "mute" }, "No calls yet."))]));
+    h("td", {}, ms(r.latency_ms)), h("td", { class: "wrap mute" }, r.error || ""),
+    h("td", { class: "acts" }, r.has_details && can("logs.details") ? h("button", { class: "btn", onclick: () => showCall(r.id) }, "View") : ""))) : [h("tr", {}, h("td", { colspan: 8, class: "mute" }, "No calls yet."))]));
+}
+const LATLNG = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/;
+async function showCall(id) {
+  const box = $("logDetail");
+  box.classList.remove("hide"); box.replaceChildren(h("p", { class: "mute" }, "Opening…"));
+  let d;
+  try { d = await api(`/logs/${id}`); } catch (e) { box.replaceChildren(h("p", { class: "bad" }, e.message)); return; }
+  const close = h("button", { class: "btn", onclick: () => box.classList.add("hide") }, "Close");
+  const head = h("div", { class: "bar" }, h("h3", { style: "margin:0" }, `Call #${d.id}`), h("span", { class: "mute" }, `${when(d.at)} · ${d.app || ""} · /${d.endpoint}`), h("span", { style: "margin-left:auto" }), close);
+  if (!d.kept) { box.replaceChildren(head, h("p", { class: "mute" }, "What this call asked and answered wasn't kept: " + d.why + ".")); return; }
+  const p = Object.fromEntries(d.request.params);
+  const map = LATLNG.test(p.from || "") && LATLNG.test(p.to || "")
+    ? h("a", { href: `https://www.openstreetmap.org/directions?route=${encodeURIComponent(p.from.replace(/\s/g, ""))}%3B${encodeURIComponent(p.to.replace(/\s/g, ""))}`, target: "_blank", rel: "noopener" }, "See the trip on a map") : "";
+  const json = typeof d.reply === "string" ? d.reply : JSON.stringify(d.reply, null, 2);
+  const copy = h("button", { class: "btn", onclick: async () => { try { await navigator.clipboard.writeText(json); flash("Answer copied."); } catch (e) { flash("Select the answer and copy it."); } } }, "Copy the answer");
+  box.replaceChildren(head, h("div", { class: "grid2" },
+    h("div", {}, h("h4", {}, "Asked"),
+      h("pre", {}, `${d.request.method} ${d.request.path}`),
+      h("table", {}, h("tbody", {}, ...(d.request.params.length ? d.request.params.map(([k, v]) => h("tr", {}, h("td", { class: "mute" }, k), h("td", { class: "key wrap" }, v))) : [h("tr", {}, h("td", { class: "mute" }, "No parameters."))]))),
+      h("p", { class: "mute" }, "Sent with the app's key, which isn't kept. ", map)),
+    h("div", {}, h("h4", {}, "Answered"),
+      h("p", {}, h("span", { class: "pill " + (d.status === 200 ? "ok" : d.status === 400 || d.status === 404 ? "warn" : "bad") }, d.status), " ",
+        `by ${d.server || "no server"} in ${ms(d.latency_ms)}` + (d.attempts > 1 ? ` (${d.attempts} servers tried)` : "")),
+      d.summary ? h("p", {}, h("b", {}, d.summary)) : "",
+      d.error ? h("p", { class: "bad wrap" }, d.error) : "",
+      h("p", { class: "mute" }, `${(d.reply_bytes / 1024).toFixed(1)} KB` + (d.cut ? " (only the first 512 KB was kept)" : "") + " ", copy))),
+    h("h4", {}, "The answer"), h("pre", { class: "answer" }, json));
+  box.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 $("logRefresh").onclick = loadLog; $("logFailed").onchange = loadLog;
 
@@ -384,11 +418,11 @@ $("tGo").onclick = async () => {
 
 async function loadSettings() {
   const s = await api("/settings");
-  $("stTotal").value = s.total_timeout_ms; $("stRate").value = s.default_rate_per_minute; $("stDays").value = s.log_retention_days;
-  const ro = !can("settings.manage"); for (const id of ["stTotal", "stRate", "stDays"]) $(id).disabled = ro;
+  $("stTotal").value = s.total_timeout_ms; $("stRate").value = s.default_rate_per_minute; $("stDays").value = s.log_retention_days; $("stDetail").value = s.details_days;
+  const ro = !can("settings.manage"); for (const id of ["stTotal", "stRate", "stDays", "stDetail"]) $(id).disabled = ro;
 }
 $("stSave").onclick = async () => {
-  try { await api("/settings", { method: "PUT", body: JSON.stringify({ total_timeout_ms: +$("stTotal").value, default_rate_per_minute: +$("stRate").value, log_retention_days: +$("stDays").value }) }); $("stMsg").textContent = "Saved."; loadSettings(); }
+  try { await api("/settings", { method: "PUT", body: JSON.stringify({ total_timeout_ms: +$("stTotal").value, default_rate_per_minute: +$("stRate").value, log_retention_days: +$("stDays").value, details_days: +$("stDetail").value }) }); $("stMsg").textContent = "Saved."; loadSettings(); }
   catch (e) { $("stMsg").textContent = e.message; }
 };
 

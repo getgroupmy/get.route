@@ -1,10 +1,12 @@
 """The console's API (/admin/api). Every route checks the caller's permission."""
 from __future__ import annotations
 
+import gzip
+import json
 import secrets
 import time
 from datetime import timedelta
-from urllib.parse import urlencode, urlparse
+from urllib.parse import parse_qsl, urlencode, urlparse
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -13,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from .. import crypto, health, proxy, stress, system
 from ..auth import hash_password, need, new_api_key
-from ..db import (EDITABLE, AdminUser, ApiClient, AuditLog, Backend, RequestLog, audit, get_db, get_setting, iso,
+from ..db import (EDITABLE, MAX_DETAIL_BYTES, AdminUser, ApiClient, AuditLog, Backend, RequestDetail, RequestLog, audit, get_db, get_setting, iso,
                   set_setting, utcnow, verify_audit_chain)
 from ..permissions import ROLES, Ctx
 
@@ -81,10 +83,39 @@ def logs(limit: int = 200, client: str | None = None, failed: bool = False,
         q = q.where(RequestLog.ok.is_(False))
     clients = {c.id: c.name for c in db.scalars(select(ApiClient))}
     names = {b.id: b.name for b in db.scalars(select(Backend))}
-    return [{"at": iso(r.at), "app": clients.get(r.client_id or "", r.client_id), "endpoint": r.endpoint,
+    rows = list(db.scalars(q))
+    kept = set(db.scalars(select(RequestDetail.id).where(RequestDetail.id.in_([r.id for r in rows])))) if rows else set()
+    return [{"id": r.id, "at": iso(r.at), "app": clients.get(r.client_id or "", r.client_id), "endpoint": r.endpoint,
              "status": r.status, "ok": r.ok, "latency_ms": r.latency_ms,
-             "server": names.get(r.backend_id or "", r.backend_id), "attempts": r.attempts, "error": r.error}
-            for r in db.scalars(q)]
+             "server": names.get(r.backend_id or "", r.backend_id), "attempts": r.attempts, "error": r.error,
+             "has_details": r.id in kept}
+            for r in rows]
+
+
+@router.get("/logs/{log_id}")
+def log_details(log_id: int, ctx: Ctx = Depends(need("logs.details")), db: Session = Depends(get_db)):
+    """What one call asked (its parameters, trip points included) and what it was answered.
+    Opening one is recorded in the audit trail: the parameters are riders' trips."""
+    r = db.get(RequestLog, log_id) or _404("call")
+    d = db.get(RequestDetail, log_id)
+    clients = {c.id: c.name for c in db.scalars(select(ApiClient))}
+    names = {b.id: b.name for b in db.scalars(select(Backend))}
+    out = {"id": r.id, "at": iso(r.at), "app": clients.get(r.client_id or "", r.client_id), "endpoint": r.endpoint,
+           "status": r.status, "latency_ms": r.latency_ms, "server": names.get(r.backend_id or "", r.backend_id),
+           "attempts": r.attempts, "error": r.error, "kept": d is not None}
+    if d is None:
+        return {**out, "why": "not kept: details are kept for the days set in Settings, and only since that was on"}
+    raw = gzip.decompress(d.reply_gz)
+    try:
+        reply: object = json.loads(raw)
+    except ValueError:
+        reply = raw.decode(errors="replace")
+    audit(db, ctx.actor, "log.view_details", str(r.id), f"{r.endpoint} at {iso(r.at)}")
+    return {**out, "request": {"method": "GET", "path": f"/{r.endpoint}" + (f"?{d.query}" if d.query else ""),
+                               "params": [[k, v] for k, v in parse_qsl(d.query, keep_blank_values=True)]},
+            "reply": reply, "reply_bytes": d.reply_bytes, "cut": d.reply_bytes > MAX_DETAIL_BYTES,
+            "content_type": d.content_type,
+            "summary": _route_summary(r.status, raw) if r.endpoint == "routes/search" else None}
 
 
 # ---- API clients (your apps) ----------------------------------------------------------------------
@@ -412,6 +443,8 @@ def put_settings(body: dict, ctx: Ctx = Depends(need("settings.manage")), db: Se
     for k, v in body.items():
         if k in EDITABLE and isinstance(v, (int, float)):
             out[k] = set_setting(db, k, int(v))
+    if out.get("details_days") == 0:  # turned off: what was kept goes now, not at the next clean-up
+        db.execute(delete(RequestDetail))
     if out:
         audit(db, ctx.actor, "settings.update", None, ", ".join(f"{k}={v}" for k, v in out.items()))
     return {k: get_setting(db, k) for k in EDITABLE}

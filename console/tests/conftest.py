@@ -52,7 +52,7 @@ def env():
     proxy._calls.clear()
     with TestClient(app) as c:
         with db.session_scope() as s:
-            for t in (db.RequestLog, db.ApiClient, db.Backend, db.AdminUser, db.Setting, db.AuditLog):
+            for t in (db.RequestDetail, db.RequestLog, db.ApiClient, db.Backend, db.AdminUser, db.Setting, db.AuditLog):
                 s.query(t).delete()
         db._last_hash[0] = None
         yield c, fake

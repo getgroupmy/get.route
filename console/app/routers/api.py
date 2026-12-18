@@ -3,6 +3,8 @@ already talks to a Waze server (GET.ride's Fare AI) only needs this address and
 its key. Every path also answers under /waze, as GET.route does."""
 from __future__ import annotations
 
+import gzip
+import json
 import time
 
 from fastapi import APIRouter, Request
@@ -11,7 +13,8 @@ from sqlalchemy import select
 
 from .. import proxy
 from ..auth import client_for_key, key_from
-from ..db import ApiClient, Backend, RequestLog, iso, session_scope, utcnow
+from ..db import (MAX_DETAIL_BYTES, ApiClient, Backend, RequestDetail, RequestLog, get_setting, iso,
+                  session_scope, utcnow)
 
 router = APIRouter(tags=["waze"])
 
@@ -29,21 +32,28 @@ def _serve(request: Request, endpoint: str) -> Response:
         return _refuse(401, "missing or wrong X-Route-Key")
     wait = proxy.take(client.id, client.rate_per_minute)
     if wait:
-        _log(client.id, endpoint, 429, started, None, 0, "over the app's limit per minute")
-        return _refuse(429, f"over this app's limit of {client.rate_per_minute} calls a minute",
-                       **{"Retry-After": str(wait)})
+        msg = f"over this app's limit of {client.rate_per_minute} calls a minute"
+        _log(client.id, endpoint, 429, started, None, 0, "over the app's limit per minute",
+             request.url.query, json.dumps({"error": msg}).encode())
+        return _refuse(429, msg, **{"Retry-After": str(wait)})
     qs = request.url.query
     r = proxy.forward("/" + endpoint + ("?" + qs if qs else ""))
-    _log(client.id, endpoint, r.status, started, r.backend_id, r.attempts, r.error)
+    _log(client.id, endpoint, r.status, started, r.backend_id, r.attempts, r.error, qs, r.content, r.content_type)
     return Response(r.content, status_code=r.status, media_type=r.content_type.split(";")[0] or "application/json")
 
 
 def _log(client_id: str, endpoint: str, status: int, started: float, backend_id: str | None, attempts: int,
-         error: str | None) -> None:
+         error: str | None, query: str = "", reply: bytes = b"", content_type: str = "application/json") -> None:
     with session_scope() as db:
-        db.add(RequestLog(client_id=client_id, endpoint=endpoint, status=status, ok=status == 200,
-                          latency_ms=int((time.monotonic() - started) * 1000), backend_id=backend_id,
-                          attempts=attempts, error=(error or None) and error[:300]))
+        row = RequestLog(client_id=client_id, endpoint=endpoint, status=status, ok=status == 200,
+                         latency_ms=int((time.monotonic() - started) * 1000), backend_id=backend_id,
+                         attempts=attempts, error=(error or None) and error[:300])
+        db.add(row)
+        if get_setting(db, "details_days") > 0:  # what was asked and answered, for the detail view
+            db.flush()
+            db.add(RequestDetail(id=row.id, at=row.at, query=query[:4000],
+                                 reply_gz=gzip.compress((reply or b"")[:MAX_DETAIL_BYTES]),
+                                 reply_bytes=len(reply or b""), content_type=(content_type or "")[:100]))
         c = db.get(ApiClient, client_id)
         if c is not None:
             c.last_used_at = utcnow()

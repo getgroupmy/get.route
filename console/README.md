@@ -48,19 +48,23 @@ to offer to other companies.
   answered and last failed (`waze`, as GET.route's own `/health` does, which
   GET.ride's minute-by-minute check reads) and each server's state.
 - **Request log** of every call: which app, which endpoint, which server
-  answered, the result and the time. No places, coordinates or keys are
-  kept. Kept 30 days by default.
+  answered, the result and the time, kept 30 days by default. **View** on a
+  call shows what it asked (its parameters, riders' trip points included) and
+  what it was answered. Those details are kept apart and only for the days set
+  in **Settings** (3 by default; 0 = not kept, which also removes what was
+  kept); only owners and admins can open them, and each look is recorded in
+  the audit trail. Apps' keys are never kept.
 
 ## The console (`/admin`)
 
 | Tab | What it is for |
 |---|---|
 | Overview | Calls, share answered, median and 9-in-10 times, calls by hour, by app and by server, each server's health |
-| Request log | The newest 200 calls, or only the failures |
+| Request log | The newest 200 calls, or only the failures; **View** shows what a call asked and was answered |
 | Apps | Create an app's key, change its limit, replace or revoke its key |
 | Servers | Add the Mac mini and the NAS pool with their keys, set the order (**Ask earlier**), time and rest, turn them on and off, end a rest, and **Test** one (its health and one route) |
 | Try it | One route through the service, exactly as an app's call goes; and a **stress test**: up to 100 calls, up to 10 at a time, through the service or straight to one server, with the answered and failed counts, median, 9-in-10 and slowest times, calls a minute, and every call |
-| Settings | The most time for one call, a new app's limit, how long the log is kept |
+| Settings | The most time for one call, a new app's limit, how long the log and what calls asked and answered are kept |
 | Admins | Console users and their roles (owner, admin, developer, viewer) |
 | Audit | Every change, by whom; **Check it hasn't been changed** verifies the hash chain |
 | Changelog | Every version the console has run, and **Check for updates**. On the Mac, **Update and restart** (owner and admins; as on GET.ekyc and GET.ocr). On the NAS, the rebuild command |
@@ -148,6 +152,7 @@ at 256 MB).
 | `WZ_TOTAL_TIMEOUT_MS` | `8000` | Starting value; change it in **Settings**. |
 | `WZ_DEFAULT_RATE_PER_MINUTE` | `300` | Starting value; change it in **Settings**. |
 | `WZ_LOG_RETENTION_DAYS` | `30` | Starting value; change it in **Settings**. |
+| `WZ_DETAILS_DAYS` | `3` | How long what calls asked and answered is kept (0 = not kept). Starting value; change it in **Settings**. |
 | `WZ_HEALTH_EVERY_SECONDS` | `60` | How often each server's `/health` is checked. |
 
 ## Run it on your computer
@@ -172,7 +177,7 @@ shell's history.
 They run against stand-in Waze servers: forwarding with each server's own
 key, failover and resting, Waze's own 400 passed back, every server failing,
 the per-app limit, the server order, keys encrypted at rest, the request log
-keeping no places, sign-in and roles, the audit trail's tamper check, Try it,
+keeping no places (and calls' details kept apart, for owners and admins, removed at 0 days), sign-in and roles, the audit trail's tamper check, Try it,
 the server test and the health check.
 
 ## Files
