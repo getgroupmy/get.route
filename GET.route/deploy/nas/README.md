@@ -1,5 +1,11 @@
 # GET.route on the office NAS
 
+> **No longer used by the consoles (December 2026).** The second console
+> (`waze2.getcdn.link`) moved from the NAS to the Mac mini M4 Pro
+> (`console/deploy/m4pro`), and both consoles now ask only the two Macs'
+> pools. This guide is kept for running a pool, or the console in Docker, on
+> a NAS again; the layout below is how it ran until then.
+
 GET.route answers GET.ride's Fare AI with Waze's live route: real distance,
 traffic-aware time and tolls. On the NAS it runs as **a pool of 16 Waze
 containers behind one dispatcher**, for all of Malaysia. Apps only ever

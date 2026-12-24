@@ -5,20 +5,21 @@ the drive time in current traffic, and the tolls on the way. It reads the same
 JSON API the Waze live map (waze.com/live-map) uses, through a real Google
 Chrome that earns the reCAPTCHA token Waze asks for.
 
-In production it runs as Waze servers in the office: a Mac mini first
-(`deploy/mac`) and a pool of 16 containers on the NAS behind it
-(`deploy/nas`). Apps never call them directly: they call the GET.route
+In production it runs as Waze servers in the office: a pool on each of the
+two Mac minis, the Mac mini (`deploy/mac`) and the Mac mini M4 Pro
+(`../console/deploy/m4pro`). The NAS pool (`deploy/nas`) is no longer one of
+the consoles' servers. Apps never call them directly: they call the GET.route
 consoles (`../console`) with their own key, `https://waze.getcdn.link` on
-the Mac and `https://waze2.getcdn.link` on the NAS, and each console asks
-the servers in order. GET.ride's `ai-route-proxy` asks it as the **Waze** step of the fare data
+the Mac mini and `https://waze2.getcdn.link` on the M4 Pro, and each console
+asks the servers in order. GET.ride's `ai-route-proxy` asks it as the **Waze** step of the fare data
 order (Admin › Settings › Fare AI provider), usually first: **Waze, then
 Google Maps, then Apple Maps, then AI, then OSRM**. The Waze / Google Maps /
 Apple Maps balance can send a share of fares to Google Maps or Apple Maps
 first; Waze takes the rest.
 
 ```
- rider app ──► ai-route-proxy ──https──► waze.getcdn.link  (console, Mac) ─┬─► Mac mini: pool ─► workers (run.py + Chrome)
- (GET.ride)    (Supabase)      X-Route-Key   waze2.getcdn.link (console, NAS) ─┴─► NAS: get-route-pool ─► get-route-01 … 16
+ rider app ──► ai-route-proxy ──https──► waze.getcdn.link  (console, Mac mini) ─┬─► Mac mini: pool ─► workers (run.py + Chrome)
+ (GET.ride)    (Supabase)      X-Route-Key   waze2.getcdn.link (console, M4 Pro)   ─┴─► M4 Pro: pool ─► workers (run.py + Chrome)
 ```
 
 Based on [omkarcloud/waze-scraper](https://github.com/omkarcloud/waze-scraper)
@@ -117,12 +118,12 @@ Capacity is about 16 × 23 ≈ 368 Waze calls a minute. The thresholds are
 **Deploying on the office NAS:** see [`deploy/nas/README.md`](deploy/nas/README.md)
 (compose file, tunnel, `.env`, memory, checks and updates).
 
-**On a Mac mini (Apple chip), with the NAS as the fallback:** see
-[`deploy/mac/README.md`](deploy/mac/README.md). It runs directly on macOS
-(the Docker image is Intel-only) with the Mac's own Chrome, and is listed
-above the NAS pool in the console's **Servers**.
+**On a Mac mini (Apple chip):** see [`deploy/mac/README.md`](deploy/mac/README.md).
+It runs directly on macOS (the Docker image is Intel-only) with the Mac's own
+Chrome. The M4 Pro's pool runs the same way, set up by hand
+([`../console/deploy/m4pro/README.md`](../console/deploy/m4pro/README.md)).
 
-**The consoles (`waze.getcdn.link` on the Mac, `waze2.getcdn.link` on the NAS):** see [`../console/README.md`](../console/README.md) and [`../console/deploy/mac/README.md`](../console/deploy/mac/README.md).
+**The consoles (`waze.getcdn.link` on the Mac mini, `waze2.getcdn.link` on the M4 Pro):** see [`../console/README.md`](../console/README.md), [`../console/deploy/mac/README.md`](../console/deploy/mac/README.md) and [`../console/deploy/m4pro/README.md`](../console/deploy/m4pro/README.md).
 
 ## Running it on your own computer
 
