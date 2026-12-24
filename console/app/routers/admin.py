@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import re
 import secrets
 import time
 from datetime import timedelta
@@ -110,12 +111,56 @@ def log_details(log_id: int, ctx: Ctx = Depends(need("logs.details")), db: Sessi
         reply: object = json.loads(raw)
     except ValueError:
         reply = raw.decode(errors="replace")
+    places = _places_for(d, r.endpoint)
     audit(db, ctx.actor, "log.view_details", str(r.id), f"{r.endpoint} at {iso(r.at)}")
     return {**out, "request": {"method": "GET", "path": f"/{r.endpoint}" + (f"?{d.query}" if d.query else ""),
                                "params": [[k, v] for k, v in parse_qsl(d.query, keep_blank_values=True)]},
             "reply": reply, "reply_bytes": d.reply_bytes, "cut": d.reply_bytes > MAX_DETAIL_BYTES,
             "content_type": d.content_type,
-            "summary": _route_summary(r.status, raw) if r.endpoint == "routes/search" else None}
+            "summary": _route_summary(r.status, raw) if r.endpoint == "routes/search" else None,
+            "places": places,
+            "requester": {"user": d.requester_user, "phone": d.requester_phone}
+            if (d.requester_user or d.requester_phone) else None}
+
+
+_POINT_PARAMS = {"routes/search": ("from", "to"), "geocode/reverse": ("location",), "jams/search": (),
+                 "alerts/search": (), "places/search": ("near",)}
+_LATLNG = re.compile(r"^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$")
+
+
+def _places_for(d: RequestDetail, endpoint: str) -> dict:
+    """Each lat,lng parameter's address, looked up through the Waze servers on the first View
+    and kept with the call (so a call nobody opens costs nothing, and one opened twice costs once)."""
+    if d.places:
+        try:
+            return json.loads(d.places)
+        except ValueError:
+            pass
+    params = dict(parse_qsl(d.query, keep_blank_values=True))
+    wanted = {k: params[k] for k in _POINT_PARAMS.get(endpoint, ("from", "to", "location"))
+              if k in params and _LATLNG.match(params[k])}
+    if not wanted:
+        return {}
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=len(wanted)) as pool:
+        found = dict(zip(wanted, pool.map(_address, wanted.values())))
+    if all(v.get("address") for v in found.values()):  # keep only a full answer; a failed one is retried
+        d.places = json.dumps(found)
+    return found
+
+
+def _address(point: str) -> dict:
+    r = proxy.forward("/geocode/reverse?" + urlencode({"location": point.replace(" ", "")}))
+    if r.status != 200:
+        return {"address": None, "error": r.error or f"HTTP {r.status}"}
+    try:
+        body = json.loads(r.content or b"{}")
+    except ValueError:
+        return {"address": None, "error": "no address in the answer"}
+    a = body.get("address") or {}
+    tz = (body.get("timezone") or {}).get("id")
+    text_ = a.get("address") or ", ".join(x for x in (a.get("street"), a.get("city")) if x)
+    return {"address": text_ or None, "timezone": tz, "error": None if text_ else "no address for this point"}
 
 
 # ---- API clients (your apps) ----------------------------------------------------------------------

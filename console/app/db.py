@@ -105,6 +105,11 @@ class RequestDetail(Base):
     reply_gz: Mapped[bytes] = mapped_column(LargeBinary)
     reply_bytes: Mapped[int] = mapped_column(Integer)
     content_type: Mapped[str] = mapped_column(String(100), default="application/json")
+    places: Mapped[str | None] = mapped_column(Text)  # JSON: each trip point's address, looked up on first View
+    # Who the app says the call was for (GET.ride sends its signed-in rider): as sent,
+    # kept only here, with the details, for details_days.
+    requester_user: Mapped[str | None] = mapped_column(String(64))
+    requester_phone: Mapped[str | None] = mapped_column(String(20))
 
 
 MAX_DETAIL_BYTES = 512 * 1024
@@ -162,7 +167,24 @@ def init_db() -> None:
             cur.close()
 
     Base.metadata.create_all(_engine)
+    _add_missing_columns(_engine)
     _Session = sessionmaker(bind=_engine, expire_on_commit=False)
+
+
+def _add_missing_columns(engine) -> None:  # noqa: ANN001
+    """create_all makes new tables but never changes an existing one: add any column
+    a newer version of a model has (always nullable here) so an update needs no migration."""
+    from sqlalchemy import inspect, text
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            if not insp.has_table(table.name):
+                continue
+            have = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name not in have and col.nullable:
+                    conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" '
+                                      f'{col.type.compile(engine.dialect)}'))
 
 
 @contextmanager
