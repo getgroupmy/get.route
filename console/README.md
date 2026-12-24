@@ -9,17 +9,20 @@ GET.ekyc.
 It runs twice, so Waze keeps working when either machine is down:
 
 ```
-                ┌─► waze.getcdn.link  ─► console on the Mac mini (deploy/mac) ─┬─► Mac pool   first
- GET.ride ──────┤   (Waze server 1)                                            └─► NAS pool   second
+                ┌─► waze.getcdn.link  ─► console on the Mac Mini M6 (deploy/mac)        ─┬─► M6 pool      first
+ GET.ride ──────┤   (Waze server 1)                                                  └─► M4 Pro pool  second
  (one key per   │
-  app on each)  └─► waze2.getcdn.link ─► console on the NAS (this folder)     ─┬─► NAS pool   first
-                    (Waze server 2)                                            └─► Mac pool   second
+  app on each)  └─► waze2.getcdn.link ─► console on the Mac Mini M4 Pro (deploy/m4pro) ─┬─► M4 Pro pool  first
+                    (Waze server 2)                                                     └─► M6 pool      second
 ```
 
 GET.ride lists both as Waze servers and moves to `waze2` when `waze` doesn't
 answer. The two consoles share nothing: each has its own apps and keys,
-servers, log, users and audit trail. This README sets up the NAS one; the
-Mac one is in [`deploy/mac/README.md`](deploy/mac/README.md).
+servers, log, users and audit trail. The Mac Mini M6's is set up in
+[`deploy/mac/README.md`](deploy/mac/README.md); the M4 Pro's, set up by hand,
+is recorded in [`deploy/m4pro/README.md`](deploy/m4pro/README.md). The NAS
+set-up below (Docker) is how `waze2` ran until December 2026, kept for
+running the console in Docker again.
 
 **For GET's own apps only.** It serves Waze's live-map data, read through an
 automated Chrome, which Waze's terms very likely forbid. It is not a product
@@ -66,19 +69,19 @@ to offer to other companies.
 | Overview | Calls, share answered, median and 9-in-10 times, calls by hour, by app and by server, each server's health |
 | Request log | The newest 200 calls, or only the failures; **View** shows what a call asked and was answered |
 | Apps | Create an app's key, change its limit, replace or revoke its key |
-| Servers | Add the Mac mini and the NAS pool with their keys, set the order (**Ask earlier**), time and rest, turn them on and off, end a rest, and **Test** one (its health and one route) |
+| Servers | Add the two Macs' pools (the Mac Mini M6's and the Mac Mini M4 Pro's) with their keys, set the order (**Ask earlier**), time and rest, turn them on and off, end a rest, and **Test** one (its health and one route) |
 | Try it | One route through the service, exactly as an app's call goes; and a **stress test**: up to 100 calls, up to 10 at a time, through the service or straight to one server, with the answered and failed counts, median, 9-in-10 and slowest times, calls a minute, and every call |
 | Settings | The most time for one call, a new app's limit, how long the log and what calls asked and answered are kept |
 | Admins | Console users and their roles (owner, admin, developer, viewer) |
 | Audit | Every change, by whom; **Check it hasn't been changed** verifies the hash chain |
-| Changelog | Every version the console has run, and **Check for updates**. On the Mac, **Update and restart** (owner and admins; as on GET.ekyc and GET.ocr). On the NAS, the rebuild command |
+| Changelog | Every version the console has run, and **Check for updates**. On both Macs (git checkouts), **Update and restart** (owner and admins; as on GET.ekyc and GET.ocr). In Docker, the rebuild command |
 
 Sign in with a username and password (scrypt-hashed, 5 wrong tries lock the
 name for 15 minutes), or with the admin token. The first time, sign in with
 the token and create your own user under **Admins**. The servers' keys are
 encrypted with `WZ_SECRET_KEY` and never shown again after you save them.
 
-## Set it up on the NAS
+## Set it up in Docker (as on the NAS until December 2026)
 
 It runs next to the NAS pool, in GET.route's Docker network, and uses
 GET.route's Cloudflare Tunnel; it needs no browser and little memory (capped
@@ -122,7 +125,7 @@ at 256 MB).
 7. **Servers**: add, in this order:
    - **NAS pool**: `http://get-route-pool:8000` with the NAS's
      `ROUTE_API_KEY`.
-   - **Mac mini**: `http://192.168.0.101:8100` with the Mac's `ROUTE_API_KEY`
+   - **Mac Mini M6**: `http://192.168.0.101:8100` with the Mac's `ROUTE_API_KEY`
      (`GET.route/deploy/mac`, with `POOL_HOST=0.0.0.0`; the Mac has that
      fixed address on the office network).
 
@@ -152,7 +155,7 @@ at 256 MB).
 |---|---|---|
 | `WZ_ADMIN_TOKEN` | required | The owner's way in (24+ characters). Changing it signs everyone out. |
 | `WZ_SECRET_KEY` | required | 32 random bytes, base64: encrypts the servers' keys and signs sign-ins. |
-| `WZ_PUBLIC_URL` | none | The address apps use, shown in the console (`https://waze2.getcdn.link` on the NAS). |
+| `WZ_PUBLIC_URL` | none | The address apps use, shown in the console (for example `https://waze2.getcdn.link`). |
 | `WZ_TOTAL_TIMEOUT_MS` | `8000` | Starting value; change it in **Settings**. |
 | `WZ_DEFAULT_RATE_PER_MINUTE` | `300` | Starting value; change it in **Settings**. |
 | `WZ_LOG_RETENTION_DAYS` | `30` | Starting value; change it in **Settings**. |
@@ -198,7 +201,8 @@ the server test and the health check.
 | `app/static/admin.html` | The console |
 | `app/stress.py` | The stress test behind Try it |
 | `app/system.py` | Version, update and the change log |
-| `deploy/mac/` | The same console on the Mac mini: start script, launchd file, set-up |
+| `deploy/mac/` | The same console on the Mac Mini M6: start script, launchd file, set-up |
+| `deploy/m4pro/` | How `waze2` runs on the Mac Mini M4 Pro (set up by hand): its jobs, folders, checks and updates |
 
 ## Stress test
 
