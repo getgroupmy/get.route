@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import re
 import time
 
 from fastapi import APIRouter, Request
@@ -34,16 +35,30 @@ def _serve(request: Request, endpoint: str) -> Response:
     if wait:
         msg = f"over this app's limit of {client.rate_per_minute} calls a minute"
         _log(client.id, endpoint, 429, started, None, 0, "over the app's limit per minute",
-             request.url.query, json.dumps({"error": msg}).encode())
+             request.url.query, json.dumps({"error": msg}).encode(), requester=_requester(request))
         return _refuse(429, msg, **{"Retry-After": str(wait)})
     qs = request.url.query
     r = proxy.forward("/" + endpoint + ("?" + qs if qs else ""))
-    _log(client.id, endpoint, r.status, started, r.backend_id, r.attempts, r.error, qs, r.content, r.content_type)
+    _log(client.id, endpoint, r.status, started, r.backend_id, r.attempts, r.error, qs, r.content, r.content_type,
+         requester=_requester(request))
     return Response(r.content, status_code=r.status, media_type=r.content_type.split(";")[0] or "application/json")
 
 
+_USER = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
+_PHONE = re.compile(r"^\+?[0-9]{7,15}$")
+
+
+def _requester(request: Request) -> tuple[str | None, str | None]:
+    """Who the app says the call is for (X-Requested-For-User / -Phone, GET.ride's signed-in
+    rider). Kept only with the call's details; anything malformed is dropped, not stored."""
+    user = (request.headers.get("x-requested-for-user") or "").strip()
+    phone = (request.headers.get("x-requested-for-phone") or "").replace(" ", "").strip()
+    return (user if _USER.match(user) else None), (phone if _PHONE.match(phone) else None)
+
+
 def _log(client_id: str, endpoint: str, status: int, started: float, backend_id: str | None, attempts: int,
-         error: str | None, query: str = "", reply: bytes = b"", content_type: str = "application/json") -> None:
+         error: str | None, query: str = "", reply: bytes = b"", content_type: str = "application/json",
+         requester: tuple[str | None, str | None] = (None, None)) -> None:
     with session_scope() as db:
         row = RequestLog(client_id=client_id, endpoint=endpoint, status=status, ok=status == 200,
                          latency_ms=int((time.monotonic() - started) * 1000), backend_id=backend_id,
@@ -53,7 +68,8 @@ def _log(client_id: str, endpoint: str, status: int, started: float, backend_id:
             db.flush()
             db.add(RequestDetail(id=row.id, at=row.at, query=query[:4000],
                                  reply_gz=gzip.compress((reply or b"")[:MAX_DETAIL_BYTES]),
-                                 reply_bytes=len(reply or b""), content_type=(content_type or "")[:100]))
+                                 reply_bytes=len(reply or b""), content_type=(content_type or "")[:100],
+                                 requester_user=requester[0], requester_phone=requester[1]))
         c = db.get(ApiClient, client_id)
         if c is not None:
             c.last_used_at = utcnow()

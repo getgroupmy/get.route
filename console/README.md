@@ -53,7 +53,11 @@ to offer to other companies.
   what it was answered. Those details are kept apart and only for the days set
   in **Settings** (3 by default; 0 = not kept, which also removes what was
   kept); only owners and admins can open them, and each look is recorded in
-  the audit trail. Apps' keys are never kept.
+  the audit trail. Apps' keys are never kept. **View** also shows each trip
+  point's address (looked up once, on the first View) and who the call was for,
+  when the app says so: GET.ride sends its signed-in rider's user id and
+  registered mobile number (`X-Requested-For-User`, `X-Requested-For-Phone`),
+  kept only with the details and never passed on to the Waze servers.
 
 ## The console (`/admin`)
 

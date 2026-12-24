@@ -110,3 +110,30 @@ def test_an_older_database_gets_the_new_column(tmp_path, monkeypatch):
         monkeypatch.delenv("WZ_DATABASE_URL")
         config.get_settings.cache_clear()
         db.init_db()
+
+
+def test_view_shows_who_the_call_was_for_as_the_app_sent_it(env):
+    c, _ = env
+    add_server(c, "Mac mini", "mac")
+    key = add_app(c)["api_key"]
+    who = {"X-Route-Key": key, "X-Requested-For-User": "5b1f0c2e-1111-2222-3333-444455556666",
+           "X-Requested-For-Phone": "+60123456789"}
+    assert c.get(Q, headers=who).status_code == 200
+    row = c.get("/admin/api/logs", headers=ADMIN).json()[0]
+    d = c.get(f"/admin/api/logs/{row['id']}", headers=ADMIN).json()
+    assert d["requester"] == {"user": "5b1f0c2e-1111-2222-3333-444455556666", "phone": "+60123456789"}
+    # malformed values are dropped, and a call without them says nothing
+    c.get(Q, headers={"X-Route-Key": key, "X-Requested-For-User": "x" * 200, "X-Requested-For-Phone": "call me"})
+    c.get(Q, headers={"X-Route-Key": key})
+    rows = c.get("/admin/api/logs", headers=ADMIN).json()
+    assert c.get(f"/admin/api/logs/{rows[1]['id']}", headers=ADMIN).json()["requester"] is None
+    assert c.get(f"/admin/api/logs/{rows[0]['id']}", headers=ADMIN).json()["requester"] is None
+
+
+def test_the_requester_is_not_passed_on_to_the_waze_servers(env):
+    c, fake = env
+    add_server(c, "Mac mini", "mac")
+    key = add_app(c)["api_key"]
+    c.get(Q, headers={"X-Route-Key": key, "X-Requested-For-User": "u-1", "X-Requested-For-Phone": "+60123456789"})
+    sent = [r for r in fake.calls if r.url.path.endswith("/routes/search")][-1]
+    assert "x-requested-for-phone" not in sent.headers and "x-requested-for-user" not in sent.headers

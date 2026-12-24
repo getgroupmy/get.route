@@ -335,7 +335,11 @@ async function showCall(id) {
       h("pre", {}, `${d.request.method} ${d.request.path}`),
       h("table", {}, h("tbody", {}, ...(d.request.params.length ? d.request.params.map(([k, v]) => { const pl = (d.places || {})[k]; return h("tr", {}, h("td", { class: "mute" }, k), h("td", {}, h("div", { class: "key wrap" }, v),
         pl ? h("div", { class: pl.address ? "addr" : "mute" }, pl.address ? pl.address + (pl.timezone ? ` · ${pl.timezone}` : "") : `Address not found (${pl.error})`) : "")); }) : [h("tr", {}, h("td", { class: "mute" }, "No parameters."))]))),
-      h("p", { class: "mute" }, "Sent with the app's key, which isn't kept. ", map)),
+      h("p", { class: "mute" }, "Sent with the app's key, which isn't kept. ", map),
+      h("h4", {}, "Requested by"),
+      d.requester ? h("div", {}, d.requester.phone ? h("div", {}, h("b", { class: "key" }, d.requester.phone)) : h("div", { class: "mute" }, "No mobile number was sent."),
+        d.requester.user ? h("div", { class: "mute key wrap" }, `${d.app || "The app"}'s user ${d.requester.user}`) : "")
+        : h("p", { class: "mute" }, "The app didn't say who this call was for.")),
     h("div", {}, h("h4", {}, "Answered"),
       h("p", {}, h("span", { class: "pill " + (d.status === 200 ? "ok" : d.status === 400 || d.status === 404 ? "warn" : "bad") }, d.status), " ",
         `by ${d.server || "no server"} in ${ms(d.latency_ms)}` + (d.attempts > 1 ? ` (${d.attempts} servers tried)` : "")),

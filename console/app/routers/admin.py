@@ -118,7 +118,9 @@ def log_details(log_id: int, ctx: Ctx = Depends(need("logs.details")), db: Sessi
             "reply": reply, "reply_bytes": d.reply_bytes, "cut": d.reply_bytes > MAX_DETAIL_BYTES,
             "content_type": d.content_type,
             "summary": _route_summary(r.status, raw) if r.endpoint == "routes/search" else None,
-            "places": places}
+            "places": places,
+            "requester": {"user": d.requester_user, "phone": d.requester_phone}
+            if (d.requester_user or d.requester_phone) else None}
 
 
 _POINT_PARAMS = {"routes/search": ("from", "to"), "geocode/reverse": ("location",), "jams/search": (),

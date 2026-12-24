@@ -106,6 +106,10 @@ class RequestDetail(Base):
     reply_bytes: Mapped[int] = mapped_column(Integer)
     content_type: Mapped[str] = mapped_column(String(100), default="application/json")
     places: Mapped[str | None] = mapped_column(Text)  # JSON: each trip point's address, looked up on first View
+    # Who the app says the call was for (GET.ride sends its signed-in rider): as sent,
+    # kept only here, with the details, for details_days.
+    requester_user: Mapped[str | None] = mapped_column(String(64))
+    requester_phone: Mapped[str | None] = mapped_column(String(20))
 
 
 MAX_DETAIL_BYTES = 512 * 1024
