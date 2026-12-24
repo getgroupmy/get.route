@@ -63,3 +63,50 @@ def test_an_app_over_its_limit_keeps_the_refusal(env):
     row = c.get("/admin/api/logs", headers=ADMIN).json()[0]
     d = c.get(f"/admin/api/logs/{row['id']}", headers=ADMIN).json()
     assert d["status"] == 429 and "limit" in d["reply"]["error"]
+
+
+def test_view_shows_each_trip_points_address_once(env):
+    c, fake = env
+    handler = fake.handler
+
+    def with_addresses(request):
+        if request.url.path.endswith("/geocode/reverse"):
+            fake.calls.append(request)
+            loc = request.url.params["location"]
+            import httpx
+            return httpx.Response(200, json={"address": {"address": f"Jalan at {loc}", "street": "Jalan", "city": "KL"},
+                                             "timezone": {"id": "Asia/Kuala_Lumpur"}})
+        return handler(request)
+
+    from app import proxy
+    import httpx
+    proxy.transport = httpx.MockTransport(with_addresses)
+    proxy.reset_http()
+    _, row = _one_call(c)
+    d = c.get(f"/admin/api/logs/{row['id']}", headers=ADMIN).json()
+    assert d["places"]["from"]["address"] == "Jalan at 3.158,101.712"
+    assert d["places"]["to"]["timezone"] == "Asia/Kuala_Lumpur"
+    looked = [r for r in fake.calls if r.url.path.endswith("/geocode/reverse")]
+    assert len(looked) == 2
+    c.get(f"/admin/api/logs/{row['id']}", headers=ADMIN)  # opened again: kept, not looked up again
+    assert len([r for r in fake.calls if r.url.path.endswith("/geocode/reverse")]) == 2
+
+
+def test_an_older_database_gets_the_new_column(tmp_path, monkeypatch):
+    import sqlite3
+    path = tmp_path / "old.db"
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE request_detail (id INTEGER PRIMARY KEY, at DATETIME, query VARCHAR(4000), "
+                "reply_gz BLOB, reply_bytes INTEGER, content_type VARCHAR(100))")
+    con.commit(); con.close()
+    from app import config
+    monkeypatch.setenv("WZ_DATABASE_URL", f"sqlite:///{path}")
+    config.get_settings.cache_clear()
+    try:
+        db.init_db()
+        cols = {r[1] for r in sqlite3.connect(path).execute("PRAGMA table_info(request_detail)")}
+        assert "places" in cols
+    finally:
+        monkeypatch.delenv("WZ_DATABASE_URL")
+        config.get_settings.cache_clear()
+        db.init_db()
