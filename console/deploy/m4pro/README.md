@@ -1,13 +1,13 @@
-# waze2.getcdn.link on the Mac mini M4 Pro
+# waze2.getcdn.link on the Mac Mini M4 Pro
 
 The second GET.route console (`waze2.getcdn.link`, GET.ride's second Waze
-server) and a Waze pool run on the office's **Mac mini M4 Pro**. They moved
+server) and a Waze pool run on the office's **Mac Mini M4 Pro**. They moved
 there from the NAS in December 2026, and were set up by hand rather than from
 this repository's guides, so this page records how they run.
 
 ```
- GET.ride ─► waze.getcdn.link  (console, Mac mini)    ──┬─► Mac mini pool   (GET.route/deploy/mac)
-          └► waze2.getcdn.link (console, Mac mini M4 Pro) ┴─► M4 Pro pool     (this Mac, port 8100)
+ GET.ride ─► waze.getcdn.link  (console, Mac Mini M6)     ──┬─► Mac Mini M6 pool  (GET.route/deploy/mac)
+          └► waze2.getcdn.link (console, Mac Mini M4 Pro) ──┴─► M4 Pro pool       (this Mac, port 8100)
 ```
 
 Each console asks only the two Macs' pools, in the order set on its
@@ -62,7 +62,7 @@ cd ~/srv/get-route-console/repo && git pull && ~/srv/get-route-console/venv/bin/
 ```
 
 **The Waze pool** (closes its Chrome windows; the first calls after it are
-slower, and the console asks the Mac mini's pool meanwhile):
+slower, and the console asks the Mac Mini M6's pool meanwhile):
 
 ```bash
 cd ~/srv/get-route/repo && git pull && ~/srv/get-route/venv/bin/pip install -q -r GET.route/requirements.txt && sudo launchctl kickstart -k system/my.getride.get-route

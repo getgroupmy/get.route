@@ -1,7 +1,7 @@
 # GET.route on a Mac mini (Apple chip)
 
-The office runs a GET.route pool on each of its two Mac minis: this guide's
-Mac mini, and the Mac mini M4 Pro, set up by hand
+The office runs a GET.route pool on each of its two Macs: the Mac Mini M6,
+set up with this guide, and the Mac Mini M4 Pro, set up by hand
 (`console/deploy/m4pro/README.md`). Two GET.route consoles (`console/`) ask
 them: the one on this Mac (`waze.getcdn.link`, `console/deploy/mac`) asks
 this Mac first, and the one on the M4 Pro (`waze2.getcdn.link`) asks the
@@ -9,8 +9,8 @@ M4 Pro first. GET.ride lists both consoles as Waze servers, this Mac's first.
 The NAS pool (`../nas`) is no longer one of the consoles' servers.
 
 ```
- GET.ride ─► waze.getcdn.link  (console, Mac mini) ──┬─► Mac mini: pool (http://127.0.0.1:8100) ─► workers 8101…8104 (Chrome)
-          └► waze2.getcdn.link (console, M4 Pro)   ──┼─► M4 Pro: pool (port 8100)
+ GET.ride ─► waze.getcdn.link  (console, M6)     ──┬─► Mac Mini M6: pool (http://127.0.0.1:8100) ─► workers 8101…8104 (Chrome)
+          └► waze2.getcdn.link (console, M4 Pro) ──┼─► Mac Mini M4 Pro: pool (port 8100)
                                                      └─ each console asks the other Mac's pool second
 ```
 

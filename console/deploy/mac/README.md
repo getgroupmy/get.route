@@ -1,7 +1,7 @@
-# The GET.route console on the Mac mini (waze.getcdn.link)
+# The GET.route console on the Mac Mini M6 (waze.getcdn.link)
 
 > **Since December 2026** the second console (`waze2.getcdn.link`) runs on
-> the Mac mini M4 Pro, not the NAS ([`../m4pro/README.md`](../m4pro/README.md)),
+> the Mac Mini M4 Pro, not the NAS ([`../m4pro/README.md`](../m4pro/README.md)),
 > and each console asks only the two Macs' pools: this Mac's first, the M4
 > Pro's (`http://<M4 Pro's address>:8100`) second, as set on its **Servers**
 > tab. The set-up below is unchanged for this Mac; the NAS parts describe how
